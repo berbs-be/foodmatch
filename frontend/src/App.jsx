@@ -263,21 +263,29 @@ export default function App() {
     setActiveTab('chat');
   };
 
-  // Atualização do Status do Convite (Aceitar / Recusar / Reagendar)
+  // Atualização do Status do Convite (Aceitar / Recusar / Cancelar)
   const handleUpdateInviteStatus = (inviteId, newStatus) => {
     setInvites((prev) =>
       prev.map((inv) => (inv.id === inviteId ? { ...inv, status: newStatus } : inv))
     );
 
     const invite = invites.find((i) => i.id === inviteId);
-    if (invite && newStatus === 'ACCEPTED') {
+    if (!invite) return;
+
+    const statusMessages = {
+      ACCEPTED: `🎉 Convite Aceito! Confirmadíssimo no ${invite.restauranteNome}! Mal posso esperar pelo nosso date gastronômico!`,
+      CANCELLED: `⚠️ O encontro no ${invite.restauranteNome} (${invite.dataEncontro}) foi cancelado. Podemos remarcar quando quiser!`,
+      DECLINED: `❌ O convite para o ${invite.restauranteNome} foi recusado no momento.`
+    };
+
+    if (statusMessages[newStatus]) {
       setMessages((prev) => [
         ...prev,
         {
           id: Date.now(),
           matchId: invite.matchId,
-          senderId: invite.inviteeId,
-          texto: `🎉 Convite Aceito! Confirmadíssimo no ${invite.restauranteNome}! Mal posso esperar pelo nosso date gastronômico!`,
+          senderId: newStatus === 'ACCEPTED' ? invite.inviteeId : 1,
+          texto: statusMessages[newStatus],
           horario: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         }
       ]);
@@ -334,6 +342,14 @@ export default function App() {
           <DatesView
             invites={invites}
             matches={matches}
+            onUpdateInviteStatus={handleUpdateInviteStatus}
+            onRescheduleDate={(invite) => {
+              const targetMatch = matches.find((m) => m.id === invite.matchId);
+              const targetRest =
+                restaurants.find((r) => r.nome === invite.restauranteNome) || restaurants[0];
+              if (targetMatch) setSelectedMatch(targetMatch);
+              handleOpenSchedule(targetMatch?.partner, targetRest);
+            }}
             onOpenChatWithPartner={(matchId) => {
               const target = matches.find((m) => m.id === matchId);
               if (target) setSelectedMatch(target);
