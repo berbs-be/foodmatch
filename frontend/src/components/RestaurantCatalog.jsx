@@ -1,5 +1,17 @@
-import React, { useState } from 'react';
-import { Search, Star, MapPin, Clock, ChevronDown, ChevronUp, CalendarPlus, Utensils, Filter } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  Search,
+  Star,
+  MapPin,
+  Clock,
+  ChevronDown,
+  ChevronUp,
+  CalendarPlus,
+  Utensils,
+  Filter,
+  Heart,
+  RotateCcw
+} from 'lucide-react';
 
 export default function RestaurantCatalog({ restaurants, categories, onSelectRestaurantToDate }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -7,26 +19,72 @@ export default function RestaurantCatalog({ restaurants, categories, onSelectRes
   const [selectedPriceRange, setSelectedPriceRange] = useState('Todos');
   const [expandedMenuId, setExpandedMenuId] = useState(null);
   const [sortBy, setSortBy] = useState('rating'); // 'rating' | 'distance'
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [minRatingOnly, setMinRatingOnly] = useState(false);
+  const [favorites, setFavorites] = useState(() => {
+    try {
+      const saved = localStorage.getItem('foodmatch_favorite_restaurants');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('foodmatch_favorite_restaurants', JSON.stringify(favorites));
+  }, [favorites]);
+
+  const toggleFavorite = (id) => {
+    setFavorites((prev) =>
+      prev.includes(id) ? prev.filter((favId) => favId !== id) : [...prev, id]
+    );
+  };
+
+  const hasActiveFilters =
+    searchTerm.trim() !== '' ||
+    selectedCategory !== 'Todas' ||
+    selectedPriceRange !== 'Todos' ||
+    onlyFavorites ||
+    minRatingOnly;
+
+  const clearFilters = () => {
+    setSearchTerm('');
+    setSelectedCategory('Todas');
+    setSelectedPriceRange('Todos');
+    setOnlyFavorites(false);
+    setMinRatingOnly(false);
+  };
 
   // Filtragem
-  const filteredRestaurants = restaurants.filter((r) => {
-    const matchesSearch =
-      r.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.cardapio.some((item) => item.nome.toLowerCase().includes(searchTerm.toLowerCase()));
+  const filteredRestaurants = restaurants
+    .filter((r) => {
+      const matchesSearch =
+        r.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        r.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        r.cardapio.some((item) => item.nome.toLowerCase().includes(searchTerm.toLowerCase()));
 
-    const matchesCategory =
-      selectedCategory === 'Todas' ||
-      r.categoria.toLowerCase().includes(selectedCategory.toLowerCase());
+      const matchesCategory =
+        selectedCategory === 'Todas' ||
+        r.categoria.toLowerCase().includes(selectedCategory.toLowerCase());
 
-    const matchesPrice =
-      selectedPriceRange === 'Todos' || r.faixaPreco === selectedPriceRange;
+      const matchesPrice =
+        selectedPriceRange === 'Todos' || r.faixaPreco === selectedPriceRange;
 
-    return matchesSearch && matchesCategory && matchesPrice;
-  }).sort((a, b) => {
-    if (sortBy === 'rating') return b.avaliacao - a.avaliacao;
-    return a.distanciaKm - b.distanciaKm;
-  });
+      const matchesFavorite = !onlyFavorites || favorites.includes(r.id);
+      const matchesRating = !minRatingOnly || r.avaliacao >= 4.5;
+
+      return (
+        matchesSearch &&
+        matchesCategory &&
+        matchesPrice &&
+        matchesFavorite &&
+        matchesRating
+      );
+    })
+    .sort((a, b) => {
+      if (sortBy === 'rating') return b.avaliacao - a.avaliacao;
+      return a.distanciaKm - b.distanciaKm;
+    });
 
   const toggleMenu = (id) => {
     setExpandedMenuId(expandedMenuId === id ? null : id);
@@ -46,9 +104,7 @@ export default function RestaurantCatalog({ restaurants, categories, onSelectRes
               Escolha os melhores restaurantes da cidade para convidar seu match e viver uma experiência inesquecível.
             </p>
           </div>
-          <div className="text-4xl hidden sm:block">
-            🍣🍕
-          </div>
+          <div className="text-4xl hidden sm:block">🍣🍕</div>
         </div>
       </div>
 
@@ -92,26 +148,26 @@ export default function RestaurantCatalog({ restaurants, categories, onSelectRes
         ))}
       </div>
 
-      {/* Filtros Rápidos de Preço e Ordenação */}
-      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
-        <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-slate-700 dark:text-slate-300">Faixa:</span>
-          {['Todos', '$', '$$', '$$$', '$$$$'].map((price) => (
-            <button
-              key={price}
-              onClick={() => setSelectedPriceRange(price)}
-              className={`px-2 py-0.5 rounded-lg font-bold ${
-                selectedPriceRange === price
-                  ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900'
-                  : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300'
-              }`}
-            >
-              {price}
-            </button>
-          ))}
-        </div>
+      {/* Filtros Rápidos: Favoritos, Nota 4.5+, Preço e Ordenação */}
+      <div className="space-y-2 px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-1.5">
+            <span className="font-semibold text-slate-700 dark:text-slate-300">Faixa:</span>
+            {['Todos', '$', '$$', '$$$', '$$$$'].map((price) => (
+              <button
+                key={price}
+                onClick={() => setSelectedPriceRange(price)}
+                className={`px-2 py-0.5 rounded-lg font-bold transition ${
+                  selectedPriceRange === price
+                    ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900'
+                    : 'bg-slate-200 dark:bg-slate-800 hover:bg-slate-300'
+                }`}
+              >
+                {price}
+              </button>
+            ))}
+          </div>
 
-        <div className="flex items-center gap-2">
           <button
             onClick={() => setSortBy(sortBy === 'rating' ? 'distance' : 'rating')}
             className="flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400 hover:underline"
@@ -120,19 +176,74 @@ export default function RestaurantCatalog({ restaurants, categories, onSelectRes
             {sortBy === 'rating' ? 'Melhor Avaliados' : 'Mais Próximos'}
           </button>
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setOnlyFavorites((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-xl font-bold flex items-center gap-1 transition border ${
+                onlyFavorites
+                  ? 'bg-rose-500 text-white border-rose-500 shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <Heart size={12} className={onlyFavorites ? 'fill-white' : 'text-rose-500'} />
+              Favoritos ({favorites.length})
+            </button>
+
+            <button
+              onClick={() => setMinRatingOnly((prev) => !prev)}
+              className={`px-2.5 py-1 rounded-xl font-bold flex items-center gap-1 transition border ${
+                minRatingOnly
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <Star size={12} className={minRatingOnly ? 'fill-white' : 'text-amber-500'} />
+              Nota 4.5+
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>
+              {filteredRestaurants.length}{' '}
+              {filteredRestaurants.length === 1 ? 'resultado' : 'resultados'}
+            </span>
+            {hasActiveFilters && (
+              <button
+                onClick={clearFilters}
+                className="flex items-center gap-1 text-rose-600 dark:text-rose-400 font-bold hover:underline"
+              >
+                <RotateCcw size={11} />
+                Limpar
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Lista de Restaurantes */}
       <div className="space-y-4">
         {filteredRestaurants.length === 0 ? (
-          <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
-            <p className="text-3xl mb-2">🔍</p>
+          <div className="text-center py-12 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-2">
+            <p className="text-3xl">🔍</p>
             <p className="font-bold text-slate-700 dark:text-slate-200">Nenhum restaurante encontrado</p>
-            <p className="text-xs text-slate-400">Tente buscar por outro termo ou categoria.</p>
+            <p className="text-xs text-slate-400">Tente buscar por outro termo ou remover algum filtro.</p>
+            {hasActiveFilters && (
+              <button
+                onClick={clearFilters}
+                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 bg-rose-500 text-white text-xs font-bold rounded-xl shadow hover:opacity-95 transition"
+              >
+                <RotateCcw size={13} />
+                Limpar Filtros
+              </button>
+            )}
           </div>
         ) : (
           filteredRestaurants.map((res) => {
             const isMenuOpen = expandedMenuId === res.id;
+            const isFav = favorites.includes(res.id);
+
             return (
               <div
                 key={res.id}
@@ -146,6 +257,18 @@ export default function RestaurantCatalog({ restaurants, categories, onSelectRes
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent" />
+
+                  {/* Botão de Favorito */}
+                  <button
+                    onClick={() => toggleFavorite(res.id)}
+                    aria-label={isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+                    className="absolute top-3 left-3 w-8 h-8 rounded-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md flex items-center justify-center shadow hover:scale-110 transition"
+                  >
+                    <Heart
+                      size={15}
+                      className={isFav ? 'fill-rose-500 text-rose-500' : 'text-slate-500 dark:text-slate-300'}
+                    />
+                  </button>
 
                   {/* Badge de Avaliação */}
                   <div className="absolute top-3 right-3 flex items-center gap-1 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-2.5 py-1 rounded-full text-xs font-black text-amber-500 shadow">
